@@ -1,3 +1,4 @@
+
 import bcrypt from "bcryptjs";
 
 import {
@@ -13,7 +14,6 @@ export const registerUser = async (req, res) => {
   try {
     const { displayName, username, email, password } = req.body;
 
-    // Validate required fields.
     if (!displayName || !username || !email || !password) {
       return res.status(400).render("register", {
         title: "Register",
@@ -38,7 +38,6 @@ export const registerUser = async (req, res) => {
       });
     }
 
-    // Check whether the email or username already exists.
     const existingEmail = await getUserByEmail(normalizedEmail);
 
     if (existingEmail) {
@@ -57,7 +56,6 @@ export const registerUser = async (req, res) => {
       });
     }
 
-    // Assign the standard user role.
     const userRole = await getRoleByName("user");
 
     if (!userRole) {
@@ -67,7 +65,6 @@ export const registerUser = async (req, res) => {
       });
     }
 
-    // Hash the password before saving.
     const passwordHash = await bcrypt.hash(password, 12);
 
     await createUser({
@@ -91,8 +88,14 @@ export const registerUser = async (req, res) => {
 
 // Log in an existing user.
 export const loginUser = async (req, res) => {
+  console.log("\n========== LOGIN ATTEMPT ==========");
+  console.log("POST /login received");
+  console.log("Identifier received:", typeof req.body?.identifier === "string");
+  console.log("Password received:", Boolean(req.body?.password));
+  console.log("Session available:", Boolean(req.session));
+
   try {
-    const { identifier, password } = req.body;
+    const { identifier, password } = req.body || {};
 
     if (
       typeof identifier !== "string" ||
@@ -100,60 +103,79 @@ export const loginUser = async (req, res) => {
       typeof password !== "string" ||
       !password
     ) {
+      console.log("LOGIN FAILED: Missing identifier or password");
+
       return res.status(400).render("login", {
         title: "Login",
         error: "Username/email and password are required.",
+        registered: false,
       });
     }
 
     const normalizedIdentifier = identifier.trim().toLowerCase();
 
-    // Allow login using either email or username.
     const user = normalizedIdentifier.includes("@")
       ? await getUserByEmail(normalizedIdentifier)
       : await getUserByUsername(normalizedIdentifier);
 
     if (!user) {
+      console.log("LOGIN FAILED: User not found");
+
       return res.status(401).render("login", {
         title: "Login",
         error: "Invalid username/email or password.",
+        registered: false,
       });
     }
 
-    // Verify the password.
-    const passwordMatches = await bcrypt.compare(password, user.passwordHash);
+    const passwordMatches = await bcrypt.compare(
+      password,
+      user.passwordHash
+    );
 
     if (!passwordMatches) {
+      console.log("LOGIN FAILED: Password does not match");
+
       return res.status(401).render("login", {
         title: "Login",
         error: "Invalid username/email or password.",
+        registered: false,
       });
     }
 
-    // Get the user's role name.
     const populatedUser = await user.populate("role", "name");
 
     if (!populatedUser.role) {
+      console.log("LOGIN FAILED: User role missing");
+
       return res.status(500).render("login", {
         title: "Login",
         error: "User role could not be verified.",
+        registered: false,
       });
     }
 
-    // Regenerate the session after successful authentication.
-    return req.session.regenerate((error) => {
+    if (!req.session) {
+      console.error("LOGIN FAILED: Session middleware unavailable");
+
+      return res.status(500).render("login", {
+        title: "Login",
+        error: "Session is unavailable. Please try again.",
+        registered: false,
+      });
+    }
+
+    req.session.regenerate((error) => {
       if (error) {
         console.error("Session regeneration error:", error);
 
-        res.status(500).render("login", {
+        return res.status(500).render("login", {
           title: "Login",
           error: "Unable to start your session. Please try again.",
+          registered: false,
         });
-
-        return;
       }
 
-      // Store only safe user information in the session.
       req.session.user = {
         id: user._id.toString(),
         displayName: user.displayName,
@@ -162,19 +184,29 @@ export const loginUser = async (req, res) => {
         role: populatedUser.role.name,
       };
 
+      console.log("LOGIN SUCCESS: Credentials verified");
+      console.log("User role:", populatedUser.role.name);
+      console.log("Saving session...");
+
       req.session.save((saveError) => {
         if (saveError) {
           console.error("Session save error:", saveError);
+
           return res.status(500).render("login", {
             title: "Login",
             error: "Unable to save your session. Please try again.",
+            registered: false,
           });
         }
 
-        // Raymund's fix: Return single redirect
+        console.log("SESSION SAVED SUCCESSFULLY");
+
         if (populatedUser.role.name === "admin") {
+          console.log("Redirecting to admin dashboard");
           return res.redirect("/admin-dashboard");
         }
+
+        console.log("Redirecting to user dashboard");
         return res.redirect("/dashboard");
       });
     });
@@ -184,12 +216,17 @@ export const loginUser = async (req, res) => {
     return res.status(500).render("login", {
       title: "Login",
       error: "Unable to log in. Please try again.",
+      registered: false,
     });
   }
 };
 
 // Log out the current user.
 export const logoutUser = (req, res) => {
+  if (!req.session) {
+    return res.redirect("/login");
+  }
+
   req.session.destroy((error) => {
     if (error) {
       console.error("Logout error:", error);
