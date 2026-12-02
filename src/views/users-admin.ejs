@@ -17,6 +17,14 @@
   const usersList = document.getElementById("users-list");
   const statusMessage = document.getElementById("status-message");
 
+  const pagination = document.createElement("div");
+  pagination.id = "users-pagination";
+  pagination.setAttribute("aria-label", "User pagination");
+  usersList.insertAdjacentElement("afterend", pagination);
+
+  let currentPage = 1;
+  let totalPages = 1;
+
   const showMessage = (message) => {
     statusMessage.textContent = message;
   };
@@ -36,6 +44,43 @@
     return { label, input };
   };
 
+  const renderPagination = (metadata) => {
+    pagination.replaceChildren();
+
+    if (!metadata) {
+      return;
+    }
+
+    const summary = document.createElement("p");
+    summary.textContent =
+      `Page ${metadata.page} of ${metadata.totalPages} — ${metadata.totalItems} users`;
+    pagination.append(summary);
+
+    const previousButton = document.createElement("button");
+    previousButton.type = "button";
+    previousButton.textContent = "Previous";
+    previousButton.disabled = !metadata.hasPreviousPage;
+    previousButton.addEventListener("click", () => {
+      if (metadata.hasPreviousPage) {
+        currentPage = metadata.page - 1;
+        loadUsers();
+      }
+    });
+
+    const nextButton = document.createElement("button");
+    nextButton.type = "button";
+    nextButton.textContent = "Next";
+    nextButton.disabled = !metadata.hasNextPage;
+    nextButton.addEventListener("click", () => {
+      if (metadata.hasNextPage) {
+        currentPage = metadata.page + 1;
+        loadUsers();
+      }
+    });
+
+    pagination.append(previousButton, nextButton);
+  };
+
   const loadUsers = async () => {
     usersList.replaceChildren();
     const loading = document.createElement("p");
@@ -43,14 +88,42 @@
     usersList.append(loading);
 
     try {
-      const response = await fetch("/api/users");
+      const response = await fetch(
+        `/api/users?page=${currentPage}&limit=10`
+      );
 
       if (!response.ok) {
-        throw new Error("Unable to load users. Please sign in again if your session expired.");
+        throw new Error(
+          "Unable to load users. Please sign in again if your session expired."
+        );
       }
 
-      const users = await response.json();
+      const result = await response.json();
+      const isPaginated = !Array.isArray(result);
+      const users = isPaginated ? result.users : result;
+      const metadata = isPaginated ? result : null;
+
+      if (!Array.isArray(users)) {
+        throw new Error("The server returned an invalid users response.");
+      }
+
+      if (
+        metadata &&
+        metadata.totalPages > 0 &&
+        currentPage > metadata.totalPages
+      ) {
+        currentPage = metadata.totalPages;
+        await loadUsers();
+        return;
+      }
+
+      if (metadata) {
+        currentPage = metadata.page;
+        totalPages = metadata.totalPages;
+      }
+
       usersList.replaceChildren();
+      renderPagination(metadata);
 
       if (!users.length) {
         const empty = document.createElement("p");
@@ -82,11 +155,14 @@
           };
 
           try {
-            const updateResponse = await fetch("/api/users/" + encodeURIComponent(user.id), {
-              method: "PATCH",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(updates),
-            });
+            const updateResponse = await fetch(
+              "/api/users/" + encodeURIComponent(user.id),
+              {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(updates),
+              }
+            );
 
             const result = await updateResponse.json();
 
@@ -101,8 +177,12 @@
           }
         });
 
-        const displayName = createField("Display name:", user.displayName, "displayName");
-        const username = createField("Username:", user.username, "username");
+        const displayName = createField(
+          "Display name:", user.displayName, "displayName"
+        );
+        const username = createField(
+          "Username:", user.username, "username"
+        );
         const email = createField("Email:", user.email, "email");
         email.input.type = "email";
 
@@ -125,9 +205,10 @@
           }
 
           try {
-            const deleteResponse = await fetch("/api/users/" + encodeURIComponent(user.id), {
-              method: "DELETE",
-            });
+            const deleteResponse = await fetch(
+              "/api/users/" + encodeURIComponent(user.id),
+              { method: "DELETE" }
+            );
 
             const result = await deleteResponse.json();
 
@@ -152,6 +233,8 @@
       });
     } catch (error) {
       usersList.replaceChildren();
+      pagination.replaceChildren();
+
       const message = document.createElement("p");
       message.textContent = error.message;
       usersList.append(message);

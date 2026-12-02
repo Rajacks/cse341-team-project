@@ -59,3 +59,18 @@ export async function getUserByIdSafe(id) {
     .select("-passwordHash")
     .populate("role", "name");
 }
+
+// Get one safe, alphabetically sorted page of users.
+export async function getUsersPageSafe({ page = 1, limit = 10 } = {}) {
+  const [users, totalItems] = await Promise.all([
+    User.find({})
+      .select("-passwordHash")
+      .populate("role", "name")
+      .sort({ username: 1 })
+      .skip((page - 1) * limit)
+      .limit(limit),
+    User.countDocuments({}),
+  ]);
+
+  return { users, totalItems };
+}

@@ -162,9 +162,14 @@ describe("User administration authorization", () => {
     const listResponse = await agent.get("/api/users");
 
     expect(listResponse.status).toBe(200);
-    expect(listResponse.body.length).toBeGreaterThanOrEqual(2);
-    expect(listResponse.body.map((item) => item.id)).toContain(user.id);
-    expect(listResponse.body.every((item) => !("passwordHash" in item))).toBe(true);
+    expect(listResponse.body.users.length).toBeGreaterThanOrEqual(2);
+    expect(listResponse.body.users.map((item) => item.id)).toContain(user.id);
+    expect(listResponse.body.users.every((item) => !("passwordHash" in item))).toBe(true);
+    expect(listResponse.body.page).toBe(1);
+    expect(listResponse.body.limit).toBe(10);
+    expect(listResponse.body.totalItems).toBeGreaterThanOrEqual(2);
+    expect(listResponse.body.totalPages).toBeGreaterThanOrEqual(1);
+    expect(listResponse.body.hasPreviousPage).toBe(false);
 
     const updateResponse = await agent
       .patch(`/api/users/${user.id}`)
