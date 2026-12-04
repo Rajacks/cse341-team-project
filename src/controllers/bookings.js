@@ -21,13 +21,32 @@ const parsePositiveInteger = (value, defaultValue) => {
 };
 
 const parseIsoDate = (value, endOfDay = false) => {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value.trim())) {
+  if (typeof value !== "string") {
+    return null;
+  }
+
+  const trimmed = value.trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (!match) {
+    return null;
+  }
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+
+  if (month < 1 || month > 12 || day < 1 || day > 31) {
     return null;
   }
 
   const suffix = endOfDay ? "T23:59:59.999Z" : "T00:00:00.000Z";
-  const parsed = new Date(`${value.trim()}${suffix}`);
-  if (Number.isNaN(parsed.getTime())) {
+  const parsed = new Date(`${trimmed}${suffix}`);
+  if (
+    Number.isNaN(parsed.getTime()) ||
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 ||
+    parsed.getUTCDate() !== day
+  ) {
     return null;
   }
 
@@ -185,12 +204,16 @@ export const getAllBookingsApi = async (req, res) => {
 // Return a single booking as JSON
 export const getBookingByIdApi = async (req, res) => {
   try {
+    if (!req.session || !req.session.user) {
+      return res.status(401).json({ message: "Unauthorized. Please log in." });
+    }
+
     const booking = await getBookingById(req.params.id);
     if (!booking) {
       return res.status(404).json({ message: "Booking not found" });
     }
 
-    if (req.session && req.session.user && req.session.user.role !== "admin") {
+    if (req.session.user.role !== "admin") {
       if (booking.passengerEmail !== req.session.user.email) {
         return res
           .status(403)
