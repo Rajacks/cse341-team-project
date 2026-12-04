@@ -96,12 +96,16 @@ export const getAllBookingsApi = async (req, res) => {
 // Return a single booking as JSON
 export const getBookingByIdApi = async (req, res) => {
   try {
+    if (!req.session || !req.session.user) {
+      return res.status(401).json({ message: "Unauthorized. Please log in." });
+    }
+
     const booking = await getBookingById(req.params.id);
     if (!booking) {
       return res.status(404).json({ message: "Booking not found" });
     }
 
-    if (req.session && req.session.user && req.session.user.role !== "admin") {
+    if (req.session.user.role !== "admin") {
       if (booking.passengerEmail !== req.session.user.email) {
         return res
           .status(403)
