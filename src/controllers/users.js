@@ -1,5 +1,8 @@
 import mongoose from "mongoose";
 
+import { getRoleByName } from "../models/roles.js";
+
+
 import {
   getUsersPageSafe,
   getUserByIdSafe,
@@ -24,11 +27,13 @@ const canManageUser = (sessionUser, targetId) => (
 
 // Return all users to administrators and only the current user to others.
 // Return paginated users to administrators and only the current user to others.
+
 export const getUsersApi = async (req, res) => {
   try {
     if (req.session.user.role === "admin") {
-      const page = Number(req.query.page ?? 1);
-      const limit = Number(req.query.limit ?? 10);
+      const { page: pageParam, limit: limitParam, q, role } = req.query;
+      const page = Number(pageParam ?? 1);
+      const limit = Number(limitParam ?? 10);
 
       if (
         !Number.isSafeInteger(page) ||
@@ -42,7 +47,52 @@ export const getUsersApi = async (req, res) => {
         });
       }
 
-      const { users, totalItems } = await getUsersPageSafe({ page, limit });
+      if (
+        (q !== undefined && typeof q !== "string") ||
+        (role !== undefined && typeof role !== "string")
+      ) {
+        return res.status(400).json({
+          message: "Search and role parameters must be strings.",
+        });
+      }
+
+      const search = (q ?? "").trim();
+
+      if (search.length > 100) {
+        return res.status(400).json({
+          message: "Search must not exceed 100 characters.",
+        });
+      }
+
+      const roleName = (role ?? "").trim().toLowerCase();
+
+      if (roleName && !["admin", "user"].includes(roleName)) {
+        return res.status(400).json({
+          message: "Role must be either admin or user.",
+        });
+      }
+
+      let roleId;
+
+      if (roleName) {
+        const roleDocument = await getRoleByName(roleName);
+
+        if (!roleDocument) {
+          return res.status(400).json({
+            message: "The requested role does not exist.",
+          });
+        }
+
+        roleId = roleDocument._id;
+      }
+
+      const { users, totalItems } = await getUsersPageSafe({
+        page,
+        limit,
+        q: search,
+        roleId,
+      });
+
       const totalPages = Math.ceil(totalItems / limit);
 
       return res.status(200).json({
@@ -69,7 +119,7 @@ export const getUsersApi = async (req, res) => {
   }
 };
 
-// Update permitted profile fields for the current user or an admin's target.
+
 export const updateUserApi = async (req, res) => {
   try {
     const { id } = req.params;
