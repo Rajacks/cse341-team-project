@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, inject } from "vitest";
 
 import { closeDb, connectToDb, getDb } from "../src/db/connect.js";
 import { initializeDatabase } from "../src/db/initialize.js";
+import Trip from "../src/models/schemas/trips.js";
 
 process.env.SESSION_SECRET ||= "test-only-session-secret-for-vitest";
 
@@ -22,8 +23,12 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   const db = getDb();
+
   await db.dropDatabase();
   await initializeDatabase(db);
+
+  // Recreate the indexes defined in the Trip schema.
+  await Trip.createIndexes();
 });
 
 afterAll(async () => {
