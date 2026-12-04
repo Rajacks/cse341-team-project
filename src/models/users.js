@@ -61,15 +61,42 @@ export async function getUserByIdSafe(id) {
 }
 
 // Get one safe, alphabetically sorted page of users.
-export async function getUsersPageSafe({ page = 1, limit = 10 } = {}) {
+
+/**
+ * Get a safe, alphabetically sorted page of users,
+ * with optional keyword search and role filtering.
+ */
+export async function getUsersPageSafe({
+  page = 1,
+  limit = 10,
+  q = "",
+  roleId,
+} = {}) {
+  const filter = {};
+
+  if (q) {
+    const escapedQuery = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const searchRegex = new RegExp(escapedQuery, "i");
+
+    filter.$or = [
+      { displayName: searchRegex },
+      { username: searchRegex },
+      { email: searchRegex },
+    ];
+  }
+
+  if (roleId) {
+    filter.role = roleId;
+  }
+
   const [users, totalItems] = await Promise.all([
-    User.find({})
+    User.find(filter)
       .select("-passwordHash")
       .populate("role", "name")
       .sort({ username: 1 })
       .skip((page - 1) * limit)
       .limit(limit),
-    User.countDocuments({}),
+    User.countDocuments(filter),
   ]);
 
   return { users, totalItems };

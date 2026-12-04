@@ -1,4 +1,4 @@
-<%- include("partials/header", { title: "User Administration" }) %>
+﻿<%- include("partials/header", { title: "User Administration" }) %>
 
 <div class="container">
   <h1>User Administration</h1>
@@ -6,7 +6,31 @@
 
   <p id="status-message" role="status" aria-live="polite"></p>
 
+<% if (isAdmin) { %>
+  <form id="user-filters">
+    <label for="user-search">Search users:</label>
+    <input
+      id="user-search"
+      name="q"
+      type="search"
+      maxlength="100"
+      placeholder="Display name, username, or email"
+    />
+
+    <label for="user-role">Filter by role:</label>
+    <select id="user-role" name="role">
+      <option value="">All roles</option>
+      <option value="admin">Admin</option>
+      <option value="user">User</option>
+    </select>
+
+    <button type="submit">Search</button>
+    <button id="clear-user-filters" type="button">Clear filters</button>
+  </form>
+<% } %>
+
   <div id="users-list" aria-live="polite">
+
     <p>Loading users...</p>
   </div>
 
@@ -16,6 +40,11 @@
 <script>
   const usersList = document.getElementById("users-list");
   const statusMessage = document.getElementById("status-message");
+
+  const filterForm = document.getElementById("user-filters");
+  const searchInput = document.getElementById("user-search");
+  const roleSelect = document.getElementById("user-role");
+  const clearFiltersButton = document.getElementById("clear-user-filters");
 
   const pagination = document.createElement("div");
   pagination.id = "users-pagination";
@@ -53,7 +82,7 @@
 
     const summary = document.createElement("p");
     summary.textContent =
-      `Page ${metadata.page} of ${metadata.totalPages} — ${metadata.totalItems} users`;
+      `Page ${metadata.page} of ${metadata.totalPages} â€” ${metadata.totalItems} users`;
     pagination.append(summary);
 
     const previousButton = document.createElement("button");
@@ -88,9 +117,24 @@
     usersList.append(loading);
 
     try {
-      const response = await fetch(
-        `/api/users?page=${currentPage}&limit=10`
-      );
+
+const params = new URLSearchParams({
+  page: String(currentPage),
+  limit: "10",
+});
+
+const search = searchInput?.value.trim() ?? "";
+const role = roleSelect?.value ?? "";
+
+if (search) {
+  params.set("q", search);
+}
+
+if (role) {
+  params.set("role", role);
+}
+
+const response = await fetch(`/api/users?${params.toString()}`);
 
       if (!response.ok) {
         throw new Error(
@@ -241,7 +285,28 @@
     }
   };
 
+
+filterForm?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  currentPage = 1;
   loadUsers();
+});
+
+clearFiltersButton?.addEventListener("click", () => {
+  if (searchInput) {
+    searchInput.value = "";
+  }
+
+  if (roleSelect) {
+    roleSelect.value = "";
+  }
+
+  currentPage = 1;
+  loadUsers();
+});
+
+loadUsers();
+
 </script>
 
 <%- include("partials/footer") %>

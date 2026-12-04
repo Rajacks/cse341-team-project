@@ -1,4 +1,4 @@
-openapi: 3.0.3
+﻿openapi: 3.0.3
 
 info:
   title: Kizuna Rail Trip API
@@ -9,11 +9,113 @@ servers:
   - url: http://localhost:3000
     description: Local development server
 
+
 tags:
   - name: Trips
     description: Trip listing and retrieval
+  - name: Users
+    description: User administration, search, filtering, and pagination
 
 paths:
+
+  /api/users:
+    get:
+      tags:
+        - Users
+      summary: Get users with search, role filtering, and pagination
+      description: >
+        Administrators can retrieve users using optional keyword search,
+        role filtering, and pagination. Search is case-insensitive and
+        matches display names, usernames, and email addresses. Password
+        hashes are never returned. Regular users receive only their own
+        profile.
+      parameters:
+        - name: page
+          in: query
+          description: Page number. Defaults to 1.
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          description: Number of users per page. Defaults to 10; maximum 50.
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 10
+        - name: q
+          in: query
+          description: Search display names, usernames, and email addresses.
+          required: false
+          schema:
+            type: string
+            maxLength: 100
+          example: irene
+        - name: role
+          in: query
+          description: Filter by role. Only admin and user are accepted.
+          required: false
+          schema:
+            type: string
+            enum:
+              - admin
+              - user
+          example: admin
+      responses:
+
+        "200":
+          description: >
+            Administrators receive a paginated user object.
+            Regular users receive an array containing their own profile.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    properties:
+                      users:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/User"
+                      page:
+                        type: integer
+                      limit:
+                        type: integer
+                      totalItems:
+                        type: integer
+                      totalPages:
+                        type: integer
+                      hasNextPage:
+                        type: boolean
+                      hasPreviousPage:
+                        type: boolean
+                  - type: array
+                    items:
+                      $ref: "#/components/schemas/User"
+
+        "400":
+          description: Invalid pagination, search, or role parameters.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Unable to retrieve users.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
   /api/trips:
     get:
       tags:
@@ -125,6 +227,30 @@ paths:
 
 components:
   schemas:
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          description: User identifier.
+        displayName:
+          type: string
+        username:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum:
+            - admin
+            - user
+      required:
+        - id
+        - displayName
+        - username
+        - email
+        - role
     Trip:
       type: object
       properties:

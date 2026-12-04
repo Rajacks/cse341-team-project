@@ -42,11 +42,14 @@ router.get("/dashboard", requirePageLogin, (req, res) => {
 });
 
 // Protected user administration page
+
 router.get("/users-admin", requirePageLogin, (req, res) => {
   res.render("users-admin", {
     title: "User Administration",
+    isAdmin: req.session.user.role === "admin",
   });
 });
+
 
 // Protected administrator dashboard
 router.get("/admin-dashboard", requirePageRole("admin"), (req, res) => {
