@@ -1,4 +1,3 @@
-
 import bcrypt from "bcryptjs";
 
 import {
@@ -128,10 +127,7 @@ export const loginUser = async (req, res) => {
       });
     }
 
-    const passwordMatches = await bcrypt.compare(
-      password,
-      user.passwordHash
-    );
+    const passwordMatches = await bcrypt.compare(password, user.passwordHash);
 
     if (!passwordMatches) {
       console.log("LOGIN FAILED: Password does not match");
@@ -165,51 +161,45 @@ export const loginUser = async (req, res) => {
       });
     }
 
-    req.session.regenerate((error) => {
-      if (error) {
-        console.error("Session regeneration error:", error);
+    await new Promise((resolve, reject) => {
+      req.session.regenerate((error) => {
+        if (error) {
+          reject(error);
+          return;
+        }
 
-        return res.status(500).render("login", {
-          title: "Login",
-          error: "Unable to start your session. Please try again.",
-          registered: false,
+        req.session.user = {
+          id: user._id.toString(),
+          displayName: user.displayName,
+          username: user.username,
+          email: user.email,
+          role: populatedUser.role.name,
+        };
+
+        console.log("LOGIN SUCCESS: Credentials verified");
+        console.log("User role:", populatedUser.role.name);
+        console.log("Saving session...");
+
+        req.session.save((saveError) => {
+          if (saveError) {
+            reject(saveError);
+            return;
+          }
+
+          resolve();
         });
-      }
-
-      req.session.user = {
-        id: user._id.toString(),
-        displayName: user.displayName,
-        username: user.username,
-        email: user.email,
-        role: populatedUser.role.name,
-      };
-
-      console.log("LOGIN SUCCESS: Credentials verified");
-      console.log("User role:", populatedUser.role.name);
-      console.log("Saving session...");
-
-      req.session.save((saveError) => {
-        if (saveError) {
-          console.error("Session save error:", saveError);
-
-          return res.status(500).render("login", {
-            title: "Login",
-            error: "Unable to save your session. Please try again.",
-            registered: false,
-          });
-        }
-
-        console.log("SESSION SAVED SUCCESSFULLY");
-
-        if (populatedUser.role.name === "admin") {
-          console.log("Redirecting to admin dashboard");
-          return res.redirect("/admin-dashboard");
-        }
-
-        console.log("Redirecting to user dashboard");
-        return res.redirect("/dashboard");
       });
     });
+
+    console.log("SESSION SAVED SUCCESSFULLY");
+
+    if (populatedUser.role.name === "admin") {
+      console.log("Redirecting to admin dashboard");
+      return res.redirect("/admin-dashboard");
+    }
+
+    console.log("Redirecting to user dashboard");
+    return res.redirect("/dashboard");
   } catch (error) {
     console.error("Login error:", error);
 
@@ -227,7 +217,7 @@ export const logoutUser = (req, res) => {
     return res.redirect("/login");
   }
 
-  req.session.destroy((error) => {
+  return req.session.destroy((error) => {
     if (error) {
       console.error("Logout error:", error);
       return res.status(500).send("Unable to log out.");
