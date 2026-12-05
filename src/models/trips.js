@@ -48,3 +48,23 @@ export async function getTripFilterOptions() {
 
   return { regions, seasons };
 }
+
+export async function createTrip(data) {
+  const trip = await Trip.create(data);
+  return trip.toObject();
+}
+
+export async function updateTrip(id, updates) {
+  return Trip.findOneAndUpdate(
+    { id },
+    { $set: updates },
+    {
+      returnDocument: "after",
+      runValidators: true,
+    },
+  ).lean();
+}
+
+export async function deleteTrip(id) {
+  return Trip.findOneAndDelete({ id }).lean();
+}
