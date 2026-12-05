@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { getAllBookingsApi } from "../controllers/bookings.js";
+import { getAllBookingsApi, getBookingByIdApi } from "../controllers/bookings.js";
 
 const router = Router();
 
@@ -40,5 +40,26 @@ const router = Router();
       description: 'Internal Server Error'
 } */
 router.get("/", getAllBookingsApi);
+
+// GET /api/bookings/:id
+// #swagger.tags = ['Bookings']
+// #swagger.summary = 'Get a single booking by ID'
+// #swagger.description = 'Returns a single booking if the user is an administrator or owns the booking.'
+/* #swagger.responses[200] = {
+      description: 'Successful response with booking details'
+} */
+/* #swagger.responses[401] = {
+      description: 'Unauthorized - authentication required'
+} */
+/* #swagger.responses[403] = {
+      description: 'Forbidden - user does not own this booking'
+} */
+/* #swagger.responses[404] = {
+      description: 'Booking not found'
+} */
+/* #swagger.responses[500] = {
+      description: 'Internal Server Error'
+} */
+router.get("/:id", getBookingByIdApi);
 
 export default router;
