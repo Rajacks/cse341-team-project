@@ -1,5 +1,10 @@
 import { Router } from "express";
-import { getAllBookingsApi } from "../controllers/bookings.js";
+import {
+  getAllBookingsApi,
+  createBookingApi,
+  updateBookingApi,
+  deleteBookingApi,
+} from "../controllers/bookings.js";
 
 const router = Router();
 
@@ -55,5 +60,20 @@ const router = Router();
       description: 'Internal Server Error'
 } */
 router.get("/", getAllBookingsApi);
+
+// POST /api/bookings
+// #swagger.tags = ['Bookings']
+// #swagger.summary = 'Create a new booking'
+router.post("/", createBookingApi);
+
+// PATCH /api/bookings/:id
+// #swagger.tags = ['Bookings']
+// #swagger.summary = 'Update an existing booking'
+router.patch("/:id", updateBookingApi);
+
+// DELETE /api/bookings/:id
+// #swagger.tags = ['Bookings']
+// #swagger.summary = 'Delete a booking'
+router.delete("/:id", deleteBookingApi);
 
 export default router;
