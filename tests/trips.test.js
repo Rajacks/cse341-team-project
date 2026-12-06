@@ -206,3 +206,35 @@ describe("GET /api/trips search and filtering", () => {
     expect(response.body.message).toBe("Invalid season filter.");
   });
 });
+
+describe("GET /api/trips/:id", () => {
+  test("returns one trip with its expected seeded data", async () => {
+    const response = await request(app).get("/api/trips/sakura-valley");
+
+    expect(response.status).toBe(200);
+    expect(response.headers["content-type"]).toContain("application/json");
+
+    expect(response.body.trip).toMatchObject({
+      id: "sakura-valley",
+      name: "Sakura Valley Limited",
+      region: "kansai",
+      startStation: "osaka",
+      endStation: "wakayama",
+      bestSeason: "spring",
+      distance: 63,
+    });
+
+    expect(response.body.trip.highlights).toContain("Cherry blossom valleys");
+  });
+
+  test("returns 404 when the trip does not exist", async () => {
+    const response = await request(app).get(
+      "/api/trips/trip-that-does-not-exist",
+    );
+
+    expect(response.status).toBe(404);
+    expect(response.body).toEqual({
+      message: "Trip not found.",
+    });
+  });
+});
