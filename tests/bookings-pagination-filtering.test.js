@@ -502,4 +502,47 @@ describe("Bookings API pagination, sorting, and filtering", () => {
       expect(response.body.errors[0].field).toBe(field);
     }
   });
+
+  test("returns an empty list and zeroed pagination metadata when no bookings match filters", async () => {
+    const { tripId, standardClass } = await getSeededFixtures();
+
+    const admin = await createAccount({
+      displayName: "Bookings Admin",
+      username: "bookingsadmin",
+      email: "bookingsadmin@example.com",
+      roleName: "admin",
+    });
+
+    await createBooking({
+      tripId,
+      passengerName: "Standard Rider",
+      passengerEmail: "std@example.com",
+      ticketClass: standardClass,
+      numTickets: 1,
+      dateBooked: new Date("2026-04-10T10:00:00.000Z"),
+    });
+
+    const agent = await signIn(admin);
+    const response = await agent.get(
+      "/api/bookings?ticketClass=first&startDate=2026-06-01&endDate=2026-06-30",
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toEqual([]);
+    expect(response.body.query).toEqual({
+      sort: "dateBooked",
+      order: "desc",
+      ticketClass: "first",
+      startDate: "2026-06-01",
+      endDate: "2026-06-30",
+    });
+    expect(response.body.pagination).toEqual({
+      page: 1,
+      limit: 10,
+      totalItems: 0,
+      totalPages: 0,
+      hasNextPage: false,
+      hasPreviousPage: false,
+    });
+  });
 });
