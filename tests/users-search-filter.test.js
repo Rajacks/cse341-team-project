@@ -92,6 +92,27 @@ describe("User administration search and filtering", () => {
             .toContain("emailperson");
     });
 
+    test("returns no users and correct metadata when a search has no matches", async () => {
+        const agent = await createAdminAgent();
+
+        await createAccount({
+            displayName: "Existing Search Person",
+            username: "existingsearchperson",
+        });
+
+        const response = await agent.get(
+            "/api/users?q=NoMatchingUserExists",
+        );
+
+        expect(response.status).toBe(200);
+        expect(response.body.users).toEqual([]);
+        expect(response.body.page).toBe(1);
+        expect(response.body.totalItems).toBe(0);
+        expect(response.body.totalPages).toBe(0);
+        expect(response.body.hasNextPage).toBe(false);
+        expect(response.body.hasPreviousPage).toBe(false);
+    });
+
     test("filters users by role", async () => {
         const agent = await createAdminAgent();
 
@@ -179,11 +200,14 @@ describe("User administration search and filtering", () => {
         ["unknown role", "/api/users?role=manager"],
         ["overlong search", `/api/users?q=${"a".repeat(101)}`],
         ["duplicate search parameters", "/api/users?q=first&q=second"],
-    ])("rejects invalid search/filter parameter: %s", async (_description, url) => {
-        const agent = await createAdminAgent();
-        const response = await agent.get(url);
+    ])(
+        "rejects invalid search/filter parameter: %s",
+        async (_description, url) => {
+            const agent = await createAdminAgent();
+            const response = await agent.get(url);
 
-        expect(response.status).toBe(400);
-        expect(response.body).toHaveProperty("message");
-    });
+            expect(response.status).toBe(400);
+            expect(response.body).toHaveProperty("message");
+        },
+    );
 });
