@@ -34,3 +34,16 @@ export async function getPaginatedBookings({
 export async function getBookingById(id) {
   return await Booking.findById(id);
 }
+
+// Update booking by ID
+export async function updateBookingById(id, updates) {
+  return await Booking.findByIdAndUpdate(id, updates, {
+    returnDocument: "after",
+    runValidators: true,
+  });
+}
+
+// Delete booking by ID
+export async function deleteBookingById(id) {
+  return await Booking.findByIdAndDelete(id);
+}

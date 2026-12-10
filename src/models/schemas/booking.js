@@ -7,6 +7,9 @@ const bookingSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    scheduleId: {
+      type: Number,
+    },
     passengerName: {
       type: String,
       required: true,

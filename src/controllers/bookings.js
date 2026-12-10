@@ -1,6 +1,12 @@
+import mongoose from "mongoose";
+
+import { getDb } from "../db/connect.js";
 import {
+  createBooking,
   getPaginatedBookings,
   getBookingById,
+  updateBookingById,
+  deleteBookingById,
 } from "../models/bookings.js";
 
 const allowedSortFields = ["dateBooked", "passengerName", "ticketClass", "numTickets"];
@@ -225,5 +231,229 @@ export const getBookingByIdApi = async (req, res) => {
   } catch (error) {
     console.error("API Error fetching booking by ID:", error);
     return res.status(500).json({ message: "Error retrieving booking" });
+  }
+};
+
+// Create a new booking as JSON
+export const createBookingApi = async (req, res) => {
+  try {
+    if (!req.session || !req.session.user) {
+      return res.status(401).json({ message: "Unauthorized. Please log in." });
+    }
+
+    const body = req.body ?? {};
+    const db = getDb();
+    const user = req.session.user;
+
+    if (typeof body.tripId !== "string" || !body.tripId.trim()) {
+      return res.status(400).json({ message: "tripId is required." });
+    }
+    const tripId = body.tripId.trim();
+
+    const trip = await db.collection("trips").findOne({ id: tripId });
+    if (!trip) {
+      return res.status(400).json({ message: "Invalid tripId." });
+    }
+
+    const scheduleId = parsePositiveInteger(body.scheduleId, null);
+    if (!scheduleId) {
+      return res.status(400).json({ message: "scheduleId must be a valid positive integer." });
+    }
+
+    const schedule = await db
+      .collection("schedules")
+      .findOne({ id: scheduleId, tripId });
+    if (!schedule) {
+      return res.status(400).json({ message: "Invalid scheduleId for the selected trip." });
+    }
+
+    if (typeof body.ticketClass !== "string" || !body.ticketClass.trim()) {
+      return res.status(400).json({ message: "ticketClass is required." });
+    }
+    const ticketClass = body.ticketClass.trim().toLowerCase();
+
+    const validTicketClass = await db
+      .collection("ticketClasses")
+      .findOne({ class: ticketClass });
+    if (!validTicketClass) {
+      return res.status(400).json({ message: "Invalid ticketClass." });
+    }
+
+    const numTickets = parsePositiveInteger(body.numTickets, 1);
+    if (!numTickets || numTickets > 8) {
+      return res.status(400).json({ message: "numTickets must be an integer between 1 and 8." });
+    }
+
+    let passengerName = user.displayName;
+    if (body.passengerName !== undefined) {
+      if (typeof body.passengerName !== "string" || !body.passengerName.trim()) {
+        return res.status(400).json({ message: "passengerName must be a non-empty string." });
+      }
+      passengerName = body.passengerName.trim();
+    }
+
+    let passengerEmail = user.email;
+    if (body.passengerEmail !== undefined) {
+      if (typeof body.passengerEmail !== "string" || !body.passengerEmail.trim()) {
+        return res.status(400).json({ message: "passengerEmail must be a non-empty string." });
+      }
+      const requestedEmail = body.passengerEmail.trim().toLowerCase();
+      if (user.role !== "admin" && requestedEmail !== user.email.toLowerCase()) {
+        return res.status(403).json({
+          message: "Forbidden. Standard users can only create bookings for themselves.",
+        });
+      }
+      passengerEmail = requestedEmail;
+    }
+
+    const newBooking = await createBooking({
+      tripId,
+      scheduleId,
+      passengerName,
+      passengerEmail,
+      ticketClass,
+      numTickets,
+    });
+
+    return res.status(201).json(newBooking);
+  } catch (error) {
+    if (error.name === "ValidationError") {
+      return res.status(400).json({ message: "Invalid booking data." });
+    }
+    console.error("API Error creating booking:", error);
+    return res.status(500).json({ message: "Error creating booking" });
+  }
+};
+
+// Update an existing booking as JSON
+export const updateBookingApi = async (req, res) => {
+  try {
+    if (!req.session || !req.session.user) {
+      return res.status(401).json({ message: "Unauthorized. Please log in." });
+    }
+
+    const { id } = req.params;
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({ message: "Invalid booking ID." });
+    }
+
+    const existingBooking = await getBookingById(id);
+    if (!existingBooking) {
+      return res.status(404).json({ message: "Booking not found" });
+    }
+
+    if (
+      req.session.user.role !== "admin" &&
+      existingBooking.passengerEmail !== req.session.user.email
+    ) {
+      return res
+        .status(403)
+        .json({ message: "Forbidden. You do not have access to this booking." });
+    }
+
+    const body = req.body ?? {};
+    const allowedFields = ["ticketClass", "numTickets", "passengerName", "scheduleId"];
+    const suppliedFields = Object.keys(body);
+
+    if (
+      suppliedFields.length === 0 ||
+      suppliedFields.some((field) => !allowedFields.includes(field))
+    ) {
+      return res.status(400).json({
+        message: "Only ticketClass, numTickets, passengerName, and scheduleId may be updated.",
+      });
+    }
+
+    const db = getDb();
+    const updates = {};
+
+    if (Object.hasOwn(body, "ticketClass")) {
+      if (typeof body.ticketClass !== "string" || !body.ticketClass.trim()) {
+        return res.status(400).json({ message: "ticketClass must be a non-empty string." });
+      }
+      const normalizedClass = body.ticketClass.trim().toLowerCase();
+      const validTicketClass = await db
+        .collection("ticketClasses")
+        .findOne({ class: normalizedClass });
+      if (!validTicketClass) {
+        return res.status(400).json({ message: "Invalid ticketClass." });
+      }
+      updates.ticketClass = normalizedClass;
+    }
+
+    if (Object.hasOwn(body, "numTickets")) {
+      const parsedTickets = parsePositiveInteger(body.numTickets, null);
+      if (!parsedTickets || parsedTickets > 8) {
+        return res.status(400).json({ message: "numTickets must be an integer between 1 and 8." });
+      }
+      updates.numTickets = parsedTickets;
+    }
+
+    if (Object.hasOwn(body, "passengerName")) {
+      if (typeof body.passengerName !== "string" || !body.passengerName.trim()) {
+        return res.status(400).json({ message: "passengerName must be a non-empty string." });
+      }
+      updates.passengerName = body.passengerName.trim();
+    }
+
+    if (Object.hasOwn(body, "scheduleId")) {
+      const parsedScheduleId = parsePositiveInteger(body.scheduleId, null);
+      if (!parsedScheduleId) {
+        return res.status(400).json({ message: "scheduleId must be a valid positive integer." });
+      }
+      const validSchedule = await db
+        .collection("schedules")
+        .findOne({ id: parsedScheduleId, tripId: existingBooking.tripId });
+      if (!validSchedule) {
+        return res.status(400).json({ message: "Invalid scheduleId for this booking's trip." });
+      }
+      updates.scheduleId = parsedScheduleId;
+    }
+
+    const updatedBooking = await updateBookingById(id, updates);
+    return res.status(200).json(updatedBooking);
+  } catch (error) {
+    if (error.name === "ValidationError" || error.name === "CastError") {
+      return res.status(400).json({ message: "Invalid booking update data." });
+    }
+    console.error("API Error updating booking:", error);
+    return res.status(500).json({ message: "Error updating booking" });
+  }
+};
+
+// Delete a booking as JSON
+export const deleteBookingApi = async (req, res) => {
+  try {
+    if (!req.session || !req.session.user) {
+      return res.status(401).json({ message: "Unauthorized. Please log in." });
+    }
+
+    const { id } = req.params;
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({ message: "Invalid booking ID." });
+    }
+
+    const existingBooking = await getBookingById(id);
+    if (!existingBooking) {
+      return res.status(404).json({ message: "Booking not found" });
+    }
+
+    if (
+      req.session.user.role !== "admin" &&
+      existingBooking.passengerEmail !== req.session.user.email
+    ) {
+      return res
+        .status(403)
+        .json({ message: "Forbidden. You do not have access to this booking." });
+    }
+
+    await deleteBookingById(id);
+    return res.status(200).json({
+      message: "Booking deleted successfully.",
+      id,
+    });
+  } catch (error) {
+    console.error("API Error deleting booking:", error);
+    return res.status(500).json({ message: "Error deleting booking" });
   }
 };
